@@ -11,6 +11,7 @@ const CARD = '#1C1E26'
 
 export default function PDFReport({ go, formData }) {
   const chartRef = useRef(null)
+  const reportRef = useRef(null) // ✅ reference to the actual report DOM (PDF target)
 
   useEffect(() => {
     const ctx = chartRef.current.getContext('2d')
@@ -29,14 +30,12 @@ export default function PDFReport({ go, formData }) {
           display: false,
           labels: { color: WHITE }
         },
-        title: {
-          display: false
-        }
+        title: { display: false }
       }
     }
 
     if (formData && formData.eegSim) {
-      // ---- Style B: EEG Upload -> Line Chart (brainwave mock)
+      // ---- EEG Upload → Line Chart
       const lineOptions = {
         ...commonOptions,
         scales: {
@@ -53,7 +52,6 @@ export default function PDFReport({ go, formData }) {
         }
       }
 
-      // mock series -- replace with real simulation if available
       const labels = [...Array(60).keys()].map(i => (i + 1).toString())
       const gammaSeries = labels.map((_, i) => 10 + 8 * Math.sin(i / 5) + (i % 7 === 0 ? 5 : 0))
       const alphaSeries = labels.map((_, i) => 6 + 4 * Math.cos(i / 7))
@@ -86,10 +84,10 @@ export default function PDFReport({ go, formData }) {
         options: lineOptions
       })
     } else {
-      // ---- Style A: Questionnaire -> Radar or Bar (radar chosen for compact report)
+      // ---- Questionnaire → Radar Chart
       const sleep = Number(formData?.sleepHours) || 7
       const stress = Number(formData?.stress) || 3
-      const screen = Number(formData?.screenTime) || 4 // if available; fallback 4
+      const screen = Number(formData?.screenTime) || 4
       const caffeine = Number(formData?.caffeine) || 1
       const exercise = formData?.exercise === 'Daily' ? 5 : (formData?.exercise === '3-5 times/week' ? 4 : (formData?.exercise === '1-2 times/week' ? 2 : 1))
 
@@ -121,18 +119,18 @@ export default function PDFReport({ go, formData }) {
         }
       })
     }
-
-    // no cleanup function needed here because we handle destroy at top of effect
   }, [formData])
 
-  // PDF download uses html2canvas -> jsPDF (ensures immediate download per requirement)
+  // ✅ FIXED PDF DOWNLOAD LOGIC — targets only Page 8 (reportRef)
   const downloadPDF = async () => {
-    const el = document.getElementById('report-root')
-    if (!el) return
+    const el = reportRef.current
+    if (!el) return alert('Report element not found!')
+
     const canvas = await html2canvas(el, { scale: 2, useCORS: true, backgroundColor: null })
     const imgData = canvas.toDataURL('image/png')
     const doc = new jsPDF({ format: 'a4', unit: 'pt' })
-    // fit with margins
+
+    // Fit image with margin
     const pageWidth = doc.internal.pageSize.getWidth()
     const pageHeight = doc.internal.pageSize.getHeight()
     const imgProps = doc.getImageProperties(imgData)
@@ -143,7 +141,6 @@ export default function PDFReport({ go, formData }) {
     doc.save('neuro-elevate-report.pdf')
   }
 
-  // computeStress returns high-contrast numeric value used in Stress Score box
   const computeStress = () => {
     if (formData?.eegSim) return formData.eegSim.stressScore
     if (formData && !formData.eegSim) {
@@ -153,63 +150,27 @@ export default function PDFReport({ go, formData }) {
     return 50
   }
 
-  // Table rows for Questionnaire (Style A)
   const QuestionnaireRows = () => (
     <>
-      <tr>
-        <td className="py-2">Average Daily Sleep</td>
-        <td className="py-2 text-right"><span className="text-white">{formData?.sleepHours || '7.0'}</span></td>
-      </tr>
-      <tr>
-        <td className="py-2">Reported Stress Score</td>
-        <td className="py-2 text-right"><span className="text-white">{formData?.stress || '3'}</span></td>
-      </tr>
-      <tr>
-        <td className="py-2">Screen Time (hrs)</td>
-        <td className="py-2 text-right"><span className="text-white">{formData?.screenTime || '4'}</span></td>
-      </tr>
-      <tr>
-        <td className="py-2">Caffeine Intake (cups)</td>
-        <td className="py-2 text-right"><span className="text-white">{formData?.caffeine || '1'}</span></td>
-      </tr>
-      <tr>
-        <td className="py-2">Exercise Frequency</td>
-        <td className="py-2 text-right"><span className="text-white">{formData?.exercise || '3-5 times/week'}</span></td>
-      </tr>
-      <tr>
-        <td className="py-2">Focus Ability</td>
-        <td className="py-2 text-right"><span className="text-white">{formData?.focus || '3'}</span></td>
-      </tr>
+      <tr><td className="py-2">Average Daily Sleep</td><td className="py-2 text-right">{formData?.sleepHours || '7.0'}</td></tr>
+      <tr><td className="py-2">Reported Stress Score</td><td className="py-2 text-right">{formData?.stress || '3'}</td></tr>
+      <tr><td className="py-2">Screen Time (hrs)</td><td className="py-2 text-right">{formData?.screenTime || '4'}</td></tr>
+      <tr><td className="py-2">Caffeine Intake (cups)</td><td className="py-2 text-right">{formData?.caffeine || '1'}</td></tr>
+      <tr><td className="py-2">Exercise Frequency</td><td className="py-2 text-right">{formData?.exercise || '3-5 times/week'}</td></tr>
+      <tr><td className="py-2">Focus Ability</td><td className="py-2 text-right">{formData?.focus || '3'}</td></tr>
     </>
   )
 
-  // Table rows for EEG (Style B)
   const EEGRows = () => (
     <>
-      <tr>
-        <td className="py-2">Average Delta Power (µV²)</td>
-        <td className="py-2 text-right"><span className="text-white">{formData?.eegSim?.metrics.delta ?? '-'}</span></td>
-      </tr>
-      <tr>
-        <td className="py-2">Alpha/Theta Ratio</td>
-        <td className="py-2 text-right"><span className="text-white">{formData?.eegSim?.metrics.alphaTheta ?? '-'}</span></td>
-      </tr>
-      <tr>
-        <td className="py-2">Cognitive Variability (ms)</td>
-        <td className="py-2 text-right"><span className="text-white">{formData?.eegSim?.metrics.variability ?? '-'}</span></td>
-      </tr>
-      <tr>
-        <td className="py-2">HRV</td>
-        <td className="py-2 text-right"><span className="text-white">{formData?.eegSim?.metrics.hrv ?? '-'}</span></td>
-      </tr>
-      <tr>
-        <td className="py-2">Peak Gamma Frequency (Hz)</td>
-        <td className="py-2 text-right"><span className="text-white">{formData?.eegSim?.metrics.gammaPeak ?? '-'}</span></td>
-      </tr>
+      <tr><td className="py-2">Average Delta Power (µV²)</td><td className="py-2 text-right">{formData?.eegSim?.metrics.delta ?? '-'}</td></tr>
+      <tr><td className="py-2">Alpha/Theta Ratio</td><td className="py-2 text-right">{formData?.eegSim?.metrics.alphaTheta ?? '-'}</td></tr>
+      <tr><td className="py-2">Cognitive Variability (ms)</td><td className="py-2 text-right">{formData?.eegSim?.metrics.variability ?? '-'}</td></tr>
+      <tr><td className="py-2">HRV</td><td className="py-2 text-right">{formData?.eegSim?.metrics.hrv ?? '-'}</td></tr>
+      <tr><td className="py-2">Peak Gamma Frequency (Hz)</td><td className="py-2 text-right">{formData?.eegSim?.metrics.gammaPeak ?? '-'}</td></tr>
     </>
   )
 
-  // Doctor's note - content slightly different for EEG vs Questionnaire
   const DoctorsNote = () => {
     if (formData?.eegSim) {
       return (
@@ -227,43 +188,38 @@ export default function PDFReport({ go, formData }) {
 
   return (
     <div className="flex items-center justify-center p-6 bg-transparent">
-      {/* Report container - follows the visual hierarchy of reference */}
-      <div id="report-root" className="w-full max-w-3xl rounded-xl p-6" style={{ backgroundColor: 'rgba(28,30,38,0.9)' }}>
-        {/* Header row */}
+      {/* ✅ PDF target container */}
+      <div ref={reportRef} id="report-root" className="w-full max-w-3xl rounded-xl p-6" style={{ backgroundColor: 'rgba(28,30,38,0.9)' }}>
+        {/* Header */}
         <div className="flex justify-between items-start">
           <div>
             <h1 className="text-2xl font-bold" style={{ color: WHITE }}>Neuro Elevate — Report</h1>
             <div className="text-sm" style={{ color: CYAN }}>Generated report</div>
           </div>
 
-          {/* Stress Score box - HIGH CONTRAST */}
           <div style={{ backgroundColor: CARD }} className="p-4 rounded">
-            <div className="text-xs" style={{ color: 'rgba(255,255,255,0.7)' }}>Stress Score</div>
+            <div className="text-xs text-white/70">Stress Score</div>
             <div className="text-3xl font-bold" style={{ color: ACCENT }}>{computeStress()}</div>
           </div>
         </div>
 
-        {/* Main content grid */}
+        {/* Main content */}
         <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-4">
-          {/* Left: Test Results Table */}
           <div style={{ backgroundColor: CARD }} className="p-4 rounded">
             <h3 className="font-semibold" style={{ color: WHITE }}>Test Results</h3>
-            <table className="w-full text-sm mt-3" style={{ color: WHITE }}>
-              <tbody>
-                {formData && formData.eegSim ? <EEGRows /> : <QuestionnaireRows />}
-              </tbody>
+            <table className="w-full text-sm mt-3 text-white">
+              <tbody>{formData?.eegSim ? <EEGRows /> : <QuestionnaireRows />}</tbody>
             </table>
           </div>
 
-          {/* Right: Diagnosis / Doctor's Note */}
           <div style={{ backgroundColor: CARD }} className="p-4 rounded">
             <h3 className="font-semibold" style={{ color: WHITE }}>Diagnosis / Doctor's Note</h3>
             <DoctorsNote />
           </div>
         </div>
 
-        {/* Graph Visualization section - full width under the two columns */}
-        <div className="mt-6" style={{ backgroundColor: CARD }} >
+        {/* Graph */}
+        <div className="mt-6" style={{ backgroundColor: CARD }}>
           <div className="p-4">
             <h3 className="font-semibold mb-3" style={{ color: WHITE }}>Graph Visualization</h3>
             <div style={{ height: 260, position: 'relative' }}>
@@ -272,10 +228,10 @@ export default function PDFReport({ go, formData }) {
           </div>
         </div>
 
-        {/* Actions - Back & Download */}
+        {/* Buttons */}
         <div className="mt-4 flex gap-3">
           <button onClick={() => go('/upload')} className="py-2 px-4 rounded" style={{ backgroundColor: CARD, border: `1px solid ${ACCENT}`, color: WHITE }}>Back</button>
-          <button onClick={downloadPDF} className="py-2 px-4 rounded" style={{ backgroundColor: ACCENT, color: '#0b0b0b', fontWeight: 700 }}>Download PDF</button>
+          <button onClick={downloadPDF} className="py-2 px-4 rounded font-bold" style={{ backgroundColor: ACCENT, color: '#0b0b0b' }}>Download PDF</button>
         </div>
       </div>
     </div>
