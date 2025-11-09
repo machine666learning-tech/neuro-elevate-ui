@@ -54,7 +54,7 @@ export default function UploadEEG({ go, formData, setFormData }) {
 
   return (
     <div className="flex items-center justify-center p-4">
-      <div className="w-full max-w-xl bg-card rounded-xl p-6">
+      <div className="w-3/4 max-w-5xl bg-card rounded-xl p-6 mx-auto">
         <h2 className="text-xl font-bold mb-4">Upload EEG Data</h2>
         <div className="space-y-4">
           <label className="flex items-center gap-2 cursor-pointer">
